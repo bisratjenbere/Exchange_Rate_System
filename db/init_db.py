@@ -7,7 +7,6 @@ def init_db(dsn=None):
         dsn = os.environ.get('DATABASE_URL', 'dbname=exchange_rates')
     if dsn.startswith('postgres://'):
         dsn = dsn.replace('postgres://', 'postgresql://', 1)
-
     conn = psycopg2.connect(dsn)
     conn.autocommit = False
 

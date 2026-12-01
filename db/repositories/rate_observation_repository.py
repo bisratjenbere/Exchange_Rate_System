@@ -641,16 +641,20 @@ class RateObservationRepository(BaseRepository):
 
     def has_fresh_observation_today(self, source_id: int) -> bool:
         """
-        Return True if this source already has a non-fallback is_current observation
-        with effective_date = today.  Used to skip re-fetching banks that already
-        published their daily rate.
+        Return True if this source already has a non-fallback observation
+        created today (by collection timestamp, not effective_date).
+        
+        This prevents re-scraping the same source multiple times per day.
+        
+        Note: Uses created_at (when WE collected) not effective_date (when bank published).
+        This correctly handles cases where bank shows yesterday's date but we
+        already collected it today.
         """
         query = """
             SELECT 1 FROM rate_observation
             WHERE source_id = %s
-              AND is_current = TRUE
               AND is_fallback = FALSE
-              AND effective_date = CURRENT_DATE
+              AND DATE(created_at) = CURRENT_DATE
             LIMIT 1
         """
         return self._fetch_one(query, (source_id,)) is not None

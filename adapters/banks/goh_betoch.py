@@ -61,7 +61,7 @@ class GohBetochAdapter:
             return ParseOutcome.failed(IssueCode.NO_TABLE, 
                                        f"No table with required headers: {SPEC.required}")
         
-        table, header_map, header_cells = table_match
+        table, header_map, header_cells, header_row_idx = table_match
         
         # Parse rows
         rows = [r for r in table.find_all("tr") if r.find("td")]
