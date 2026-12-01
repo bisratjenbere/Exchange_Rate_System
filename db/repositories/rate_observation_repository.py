@@ -641,23 +641,33 @@ class RateObservationRepository(BaseRepository):
 
     def has_fresh_observation_today(self, source_id: int) -> bool:
         """
-        Return True if this source already has a non-fallback observation
-        created today (by collection timestamp, not effective_date).
+        Return True if this source had a successful collection today that
+        resulted in at least one accepted (non-duplicate) record.
         
-        This prevents re-scraping the same source multiple times per day.
+        Skip logic disabled for now to ensure we never miss mid-day updates.
+        With efficient fingerprint-based deduplication, the cost of re-scraping
+        is low (duplicates are caught early), and the benefit is we never miss
+        updates when banks publish new rates mid-day.
         
-        Note: Uses created_at (when WE collected) not effective_date (when bank published).
-        This correctly handles cases where bank shows yesterday's date but we
-        already collected it today.
+        TODO: Re-enable with per-currency freshness tracking to handle cases
+        where bank updates some currencies but not others throughout the day.
         """
-        query = """
-            SELECT 1 FROM rate_observation
-            WHERE source_id = %s
-              AND is_fallback = FALSE
-              AND DATE(created_at) = CURRENT_DATE
-            LIMIT 1
-        """
-        return self._fetch_one(query, (source_id,)) is not None
+        # Disabled: always return False to allow scraping
+        # This ensures we catch mid-day updates at the cost of some redundant scraping
+        return False
+        
+        # Original logic (disabled):
+        # query = """
+        #     SELECT records_accepted 
+        #     FROM collection_run
+        #     WHERE source_id = %s
+        #       AND DATE(started_at) = CURRENT_DATE
+        #       AND status IN ('success', 'partial_success')
+        #     ORDER BY started_at DESC
+        #     LIMIT 1
+        # """
+        # row = self._fetch_one(query, (source_id,))
+        # return row is not None and row[0] > 0
 
     def get_rates_for_comparison(self, observation_id: int) -> Optional[tuple]:
         """
