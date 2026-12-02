@@ -1,0 +1,51 @@
+name: Database Migration
+
+on:
+  workflow_dispatch:  # Manual trigger only
+    inputs:
+      check_only:
+        description: 'Only check migration status (no changes)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+jobs:
+  migrate:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      
+      - name: Install dependencies
+        run: |
+          pip install psycopg2-binary
+      
+      - name: Check migration status
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          python scripts/check_migration_status.py
+      
+      - name: Apply migrations
+        if: ${{ github.event.inputs.check_only != 'true' }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          echo "Applying pending migrations..."
+          python -m db.init_db
+          
+      - name: Verify migrations applied
+        if: ${{ github.event.inputs.check_only != 'true' }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          echo "Verifying all migrations applied..."
+          python scripts/check_migration_status.py

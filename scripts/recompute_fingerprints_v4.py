@@ -41,22 +41,23 @@ def recompute_fingerprints(conn):
     with conn.cursor() as cur:
         cur.execute("""
             SELECT 
-                id,
-                source_id,
-                source_currency_code,
-                quote_currency_code,
-                category,
-                buying_rate,
-                selling_rate,
-                effective_date,
-                effective_date_basis,
-                source_publication_key,
-                unit_multiplier,
-                source_record_key,
-                DATE(created_at) as collection_date
-            FROM rate_observation
-            WHERE snapshot_fingerprint IS NOT NULL
-            ORDER BY id
+                ro.id,
+                ro.source_id,
+                ro.source_currency_code,
+                ro.quote_currency_code,
+                rc.name as category_name,
+                ro.buying_rate,
+                ro.selling_rate,
+                ro.effective_date,
+                ro.effective_date_basis,
+                ro.source_publication_key,
+                ro.unit_multiplier,
+                ro.source_record_key,
+                DATE(ro.created_at) as collection_date
+            FROM rate_observation ro
+            LEFT JOIN rate_category rc ON ro.category_id = rc.id
+            WHERE ro.snapshot_fingerprint IS NOT NULL
+            ORDER BY ro.id
         """)
         
         rows = cur.fetchall()
@@ -73,7 +74,7 @@ def recompute_fingerprints(conn):
             updates = []
             
             for row in batch:
-                (obs_id, source_id, src_curr, quote_curr, category,
+                (obs_id, source_id, src_curr, quote_curr, category_name,
                  buying, selling, eff_date, eff_basis, src_pub_key,
                  unit_mult, src_rec_key, coll_date) = row
                 
@@ -82,7 +83,7 @@ def recompute_fingerprints(conn):
                     record = AdapterRecord(
                         source_currency_code=src_curr,
                         quote_currency_code=quote_curr,
-                        category=category,
+                        category=category_name or "UNKNOWN",
                         buying_rate=buying,
                         selling_rate=selling,
                         effective_date=eff_date,
