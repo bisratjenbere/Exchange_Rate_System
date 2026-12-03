@@ -1,228 +1,129 @@
 """
-NIB (Nib International Bank) adapter - Multi-table pattern.
-
-Migration notes:
-- Old adapter: 156 LOC (adapters/nib/adapter.py)
-- New adapter: Multi-table wrapper (Pattern E)
-- Table 0: Date extraction (single row, single cell)
-- Table 1: Wide format (Cash + Transaction) → 7 currencies × 2 categories
-- Table 2: Simple format (Weighted Average) → 2 currencies (USD, EUR)
-- Total: 16 records (7×2 cash+txn + 2 weighted_average)
-
-Pattern: Multi-table (Pattern E) - similar to tsehay
+Nib International Bank — 3 tables:
+  table[0]: date header row
+  table[1]: Currency | CashBuy | CashSell | TxnBuy | TxnSell
+  table[2]: (empty) | Currency | Buy | Sell  → weighted_average
 """
+import re
+import hashlib
+from datetime import date
+from typing import Optional
+from bs4 import BeautifulSoup
 
-from adapters.core.html_table import HtmlTableAdapter, TableSpec
-from adapters.core.contract import ParseContext, ParseOutcome, RowIssue, IssueCode, Severity
-from adapters.transport.base import FetchKind
+from adapters.core.contract import ParseContext, ParseOutcome, IssueCode
 from adapters.core.numbers import parse_decimal
 from adapters.core.currency import normalize_currency
 from adapters.core.record_builder import build_record
-import hashlib
-from bs4 import BeautifulSoup
+from adapters.transport.base import FetchKind
+
+ADAPTER_KEY = "nib_html"
+SOURCE_URL  = "https://www.nibbanksc.com/exchange-rate/"
+
+_MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec"
+_DATE_RE = re.compile(rf"({_MONTHS})\w*\s+(\d{{1,2}}),?\s+(\d{{4}})", re.IGNORECASE)
+_MONTH_MAP = {m: i+1 for i, m in enumerate(
+    ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"]
+)}
 
 
 class NIBAdapter:
-    """
-    Multi-table adapter for Nib International Bank.
-    
-    Table 0: Date (single row: "Nov 25, 2026")
-    Table 1: Wide format (Cash + Transaction)
-      Currency | Buying | Selling | Buying | Selling
-      
-    Table 2: Simple format (Weighted Average)
-      Country | Currency | Buying | Selling
-    """
-    
-    key = "nib_html"
-    url = "https://www.nibbanksc.com/exchange-rate/"
+    key        = ADAPTER_KEY
+    url        = SOURCE_URL
     fetch_kind = FetchKind.HTTP_GET
-    
+
     def parse(self, raw: str, ctx: ParseContext) -> ParseOutcome:
         if not raw or not raw.strip():
-            return ParseOutcome.failed(IssueCode.EMPTY_PAYLOAD, "Empty HTML")
-        
-        soup = BeautifulSoup(raw, "html.parser")
+            return ParseOutcome.failed(IssueCode.EMPTY_PAYLOAD, "empty body")
+
+        soup   = BeautifulSoup(raw, "lxml")
         tables = soup.find_all("table")
-        
         if len(tables) < 2:
-            return ParseOutcome.failed(IssueCode.NO_TABLE, "Expected at least 2 tables")
-        
-        records = []
-        issues = []
-        rows_seen = 0
-        
-        # Table 0 is date (ignored for now, would need effective_date support)
-        
-        # Parse table 1: Cash + Transactional (wide format)
-        if len(tables) >= 2:
-            table1_records, table1_issues, table1_rows = self._parse_cash_txn_table(
-                tables[1], ctx
-            )
-            records.extend(table1_records)
-            issues.extend(table1_issues)
-            rows_seen += table1_rows
-        
-        # Parse table 2: Weighted average (simple format)
-        if len(tables) >= 3:
-            table2_records, table2_issues, table2_rows = self._parse_weighted_table(
-                tables[2], ctx
-            )
-            records.extend(table2_records)
-            issues.extend(table2_issues)
-            rows_seen += table2_rows
-        else:
-            issues.append(RowIssue(
-                row_ref="table_2",
-                code=IssueCode.NO_TABLE,
-                detail="Weighted average table missing",
-                severity=Severity.WARNING
-            ))
-        
-        records.sort(key=lambda r: (r.source_currency_code, r.category))
-        
-        structure_text = f"nib_multi_table#{len(tables)}"
-        structure_hash = hashlib.sha256(structure_text.encode()).hexdigest()[:16]
-        
-        return ParseOutcome(
-            records=tuple(records),
-            issues=tuple(issues),
-            rows_seen=rows_seen,
-            structure_hash=structure_hash
-        )
-    
-    def _parse_cash_txn_table(self, table, ctx: ParseContext):
-        """
-        Parse table 1: Wide format with Cash + Transaction rates.
-        
-        Columns: Currency | Cash Buy | Cash Sell | Txn Buy | Txn Sell
-        """
-        rows = [r for r in table.find_all("tr") if r.find("td")]
-        records = []
-        issues = []
-        
-        for row_idx, row in enumerate(rows):
-            cells = [c.get_text(strip=True) for c in row.find_all(["td", "th"])]
-            
+            return ParseOutcome.failed(IssueCode.NO_TABLE, f"expected 3 tables, got {len(tables)}")
+
+        effective_date = _extract_date(tables[0]) if tables else None
+        date_basis     = "source_published" if effective_date else "collection_date_fallback"
+
+        records, rows_seen = [], 0
+
+        # Table 1: cash + transactional
+        for row in tables[1].find_all("tr"):
+            cells = [c.get_text(" ", strip=True) for c in row.find_all(["td", "th"])]
             if len(cells) < 5:
                 continue
-            
-            # Column 0: Currency code
-            currency_text = cells[0]
-            currency_code = normalize_currency(currency_text)
-            
+            currency_code = normalize_currency(cells[0])
             if not currency_code:
                 continue
-            
-            # Columns 1-2: Cash buy/sell
-            cash_buy = None
-            cash_sell = None
-            try:
-                cash_buy = parse_decimal(cells[1])
-            except ValueError:
-                issues.append(RowIssue(
-                    row_ref=f"{currency_code}_cash",
-                    code=IssueCode.BAD_NUMBER,
-                    detail=f"Bad cash buy: {cells[1]}",
-                    severity=Severity.ERROR
-                ))
-            
-            try:
-                cash_sell = parse_decimal(cells[2])
-            except ValueError:
-                issues.append(RowIssue(
-                    row_ref=f"{currency_code}_cash",
-                    code=IssueCode.BAD_NUMBER,
-                    detail=f"Bad cash sell: {cells[2]}",
-                    severity=Severity.ERROR
-                ))
-            
-            if cash_buy is not None or cash_sell is not None:
-                rec = build_record(
+            rows_seen += 1
+            for category, buy_idx, sell_idx in [("cash", 1, 2), ("transactional", 3, 4)]:
+                try:
+                    buy  = parse_decimal(cells[buy_idx])
+                except ValueError:
+                    buy = None
+                try:
+                    sell = parse_decimal(cells[sell_idx])
+                except ValueError:
+                    sell = None
+                if buy is None and sell is None:
+                    continue
+                records.append(build_record(
                     currency_code=currency_code,
-                    category="cash",
-                    buying_rate=cash_buy,
-                    selling_rate=cash_sell,
-                    ctx=ctx
-                )
-                records.append(rec)
-            
-            # Columns 3-4: Transactional buy/sell
-            txn_buy = None
-            txn_sell = None
-            try:
-                txn_buy = parse_decimal(cells[3])
-            except ValueError:
-                pass
-            
-            try:
-                txn_sell = parse_decimal(cells[4])
-            except ValueError:
-                pass
-            
-            if txn_buy is not None or txn_sell is not None:
-                rec = build_record(
-                    currency_code=currency_code,
-                    category="transactional",
-                    buying_rate=txn_buy,
-                    selling_rate=txn_sell,
-                    ctx=ctx
-                )
-                records.append(rec)
-        
-        return records, issues, len(rows)
-    
-    def _parse_weighted_table(self, table, ctx: ParseContext):
-        """
-        Parse table 2: Simple format with Weighted Average rates.
-        
-        Columns: Country | Currency | Buying | Selling
-        """
-        rows = [r for r in table.find_all("tr") if r.find("td")]
-        records = []
-        issues = []
-        
-        for row_idx, row in enumerate(rows):
-            cells = [c.get_text(strip=True) for c in row.find_all(["td", "th"])]
-            
-            if len(cells) < 4:
-                continue
-            
-            # Column 1: Currency code (column 0 is country name)
-            currency_text = cells[1]
-            currency_code = normalize_currency(currency_text)
-            
-            if not currency_code:
-                continue
-            
-            # Columns 2-3: Weighted avg buy/sell
-            wavg_buy = None
-            wavg_sell = None
-            
-            try:
-                wavg_buy = parse_decimal(cells[2])
-            except ValueError:
-                # "No Trade" is acceptable, skip quietly
-                pass
-            
-            try:
-                wavg_sell = parse_decimal(cells[3])
-            except ValueError:
-                # "No Trade" is acceptable, skip quietly
-                pass
-            
-            # Create weighted_average record (only if at least one rate exists)
-            if wavg_buy is not None or wavg_sell is not None:
-                rec = build_record(
+                    category=category,
+                    buying_rate=buy,
+                    selling_rate=sell,
+                    ctx=ctx,
+                    effective_date=effective_date,
+                    effective_date_basis=date_basis,
+                ))
+
+        # Table 2: weighted average (optional)
+        if len(tables) >= 3:
+            for row in tables[2].find_all("tr"):
+                cells = [c.get_text(" ", strip=True) for c in row.find_all(["td", "th"])]
+                if len(cells) < 4:
+                    continue
+                currency_code = normalize_currency(cells[1])
+                if not currency_code:
+                    continue
+                rows_seen += 1
+                try:
+                    buy  = parse_decimal(cells[2])
+                except ValueError:
+                    buy = None
+                try:
+                    sell = parse_decimal(cells[3])
+                except ValueError:
+                    sell = None
+                if buy is None and sell is None:
+                    continue
+                records.append(build_record(
                     currency_code=currency_code,
                     category="weighted_average",
-                    buying_rate=wavg_buy,
-                    selling_rate=wavg_sell,
-                    ctx=ctx
-                )
-                records.append(rec)
-        
-        return records, issues, len(rows)
+                    buying_rate=buy,
+                    selling_rate=sell,
+                    ctx=ctx,
+                    effective_date=effective_date,
+                    effective_date_basis=date_basis,
+                ))
+
+        if not records:
+            return ParseOutcome.failed(IssueCode.NO_TABLE, "no data rows parsed")
+
+        records.sort(key=lambda r: (r.source_currency_code, r.category))
+        h = hashlib.sha256("|".join(r.source_currency_code for r in records).encode()).hexdigest()[:16]
+        return ParseOutcome(records=tuple(records), rows_seen=rows_seen, structure_hash=h)
+
+
+def _extract_date(table) -> Optional[date]:
+    m = _DATE_RE.search(table.get_text(" ", strip=True))
+    if not m:
+        return None
+    month = _MONTH_MAP.get(m.group(1).lower()[:3])
+    if not month:
+        return None
+    try:
+        return date(int(m.group(3)), month, int(m.group(2)))
+    except ValueError:
+        return None
 
 
 ADAPTER = NIBAdapter()
