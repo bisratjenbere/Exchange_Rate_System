@@ -270,6 +270,7 @@ AF_SLUG_MAP = {
     "zamzam_html":    "zamzam-bank-sc",
     "zemen_ajax":     "zemen-bank-sc",
     "hijra_af":       "hijra-bank-sc",
+    "hijra_html":     "hijra-bank-sc",
     "nbe_af":         "national-bank-of-ethiopia",
 }
 
