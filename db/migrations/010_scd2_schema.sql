@@ -23,7 +23,7 @@ CREATE TABLE rate_observation (
     id                  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     source_id           BIGINT          NOT NULL REFERENCES rate_source(id),
     collection_run_id   BIGINT          REFERENCES collection_run(id),
-    currency_code       VARCHAR(10)     NOT NULL,
+    currency_code       VARCHAR(20)     NOT NULL,
     category            VARCHAR(30)     NOT NULL
                         CHECK (category IN
                                ('cash','transactional','weighted_average','indicative_reference')),
