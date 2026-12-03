@@ -153,63 +153,42 @@ class AddisFortuneAdapter:
                     ))
                     continue  # Skip stale data
             
-            # Extract rates - try common field names
-            # Addis Fortune typically has: buying, selling, cash_buying, cash_selling, etc.
-            buying_rate = None
-            selling_rate = None
-            category = ctx.category or "transactional"
-            
-            buy_fields = (
-                ["cashBuying", "transBuying", "buying", "cash_buying", "buying_rate"]
-                if category == "cash"
-                else ["transBuying", "cashBuying", "buying", "cash_buying", "buying_rate"]
-            )
-            for buy_field in buy_fields:
-                if buy_field in row:
+            # Emit one record per category present in the row
+            eff_date   = applicable_date or ctx.collection_date
+            date_basis = "source_published" if applicable_date else "collection_date_fallback"
+            currency_name = row.get("currency_name")
+
+            for category, buy_key, sell_key in [
+                ("transactional", "transBuying",  "transSelling"),
+                ("cash",          "cashBuying",   "cashSelling"),
+            ]:
+                try:
+                    buy  = parse_decimal(row[buy_key])  if buy_key  in row else None
+                    sell = parse_decimal(row[sell_key]) if sell_key in row else None
+                except (ValueError, TypeError):
+                    buy = sell = None
+
+                # Fall back to generic buying/selling if category-specific fields absent
+                if buy is None and sell is None and category == "transactional":
                     try:
-                        buying_rate = parse_decimal(row[buy_field])
-                        if buying_rate and buying_rate > 0:
-                            break
+                        buy  = parse_decimal(row["buying"])  if "buying"  in row else None
+                        sell = parse_decimal(row["selling"]) if "selling" in row else None
                     except (ValueError, TypeError):
                         pass
-            
-            sell_fields = (
-                ["cashSelling", "transSelling", "selling", "cash_selling", "selling_rate"]
-                if category == "cash"
-                else ["transSelling", "cashSelling", "selling", "cash_selling", "selling_rate"]
-            )
-            for sell_field in sell_fields:
-                if sell_field in row:
-                    try:
-                        selling_rate = parse_decimal(row[sell_field])
-                        if selling_rate and selling_rate > 0:
-                            break
-                    except (ValueError, TypeError):
-                        pass
-            
-            # Validate rates
-            if not buying_rate or not selling_rate:
-                issues.append(RowIssue(
-                    row_ref,
-                    IssueCode.EMPTY_RATE,
-                    f"{currency}: missing or invalid rates (buying={buying_rate}, selling={selling_rate})",
-                    Severity.WARNING,
+
+                if not buy and not sell:
+                    continue
+
+                records.append(build_record(
+                    currency_code=currency,
+                    category=category,
+                    buying_rate=buy,
+                    selling_rate=sell,
+                    ctx=ctx,
+                    effective_date=eff_date,
+                    effective_date_basis=date_basis,
+                    currency_name=currency_name,
                 ))
-                continue
-            
-            # Build record
-            record = build_record(
-                currency_code=currency,
-                category=category,
-                buying_rate=buying_rate,
-                selling_rate=selling_rate,
-                ctx=ctx,
-                effective_date=applicable_date or ctx.collection_date,
-                effective_date_basis="source_published" if applicable_date else "collection_date_fallback",
-                currency_name=row.get("currency_name"),
-            )
-            
-            records.append(record)
         
         # Sort records by currency
         records.sort(key=lambda r: r.source_currency_code)
