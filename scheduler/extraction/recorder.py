@@ -15,7 +15,7 @@ from pipeline.runs import finish_run, record_raw_capture, start_run
 logger = logging.getLogger(__name__)
 
 ALERT_AFTER_CONSECUTIVE_FAILURES = 2
-FALLBACK_TTL_DAYS = 3
+FALLBACK_TTL_DAYS = 1
 
 
 def _format_error_summary(errors: list, warnings: list, records_found: int) -> str:
