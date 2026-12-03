@@ -369,31 +369,47 @@ def get_search_suggestions(conn) -> dict:
 def get_usd_matrix_data(conn, category: str) -> tuple:
     # Generate a 31-day date spine and join SCD2 periods that were active on each date.
     # A period is active on date D when valid_from <= D AND (valid_until IS NULL OR valid_until > D).
+    # Category priority: requested category first, then cash, then any available.
     with conn.cursor() as cur:
         cur.execute("""
             WITH dates AS (
                 SELECT generate_series(
                     CURRENT_DATE - 30, CURRENT_DATE, INTERVAL '1 day'
                 )::date AS d
+            ),
+            ranked AS (
+                SELECT
+                    o.source_id,
+                    b.name          AS bank_name,
+                    b.code          AS bank_code,
+                    dates.d         AS collection_date,
+                    o.valid_from    AS effective_date,
+                    o.buying_rate,
+                    o.selling_rate,
+                    o.category,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY o.source_id, dates.d
+                        ORDER BY
+                            CASE o.category
+                                WHEN %s    THEN 1
+                                WHEN 'cash' THEN 2
+                                ELSE 3
+                            END,
+                            o.buying_rate DESC NULLS LAST
+                    ) AS rn
+                FROM dates
+                JOIN rate_observation o
+                  ON o.valid_from <= dates.d
+                 AND (o.valid_until IS NULL OR o.valid_until > dates.d)
+                JOIN rate_source rs ON rs.id = o.source_id
+                JOIN bank b         ON b.id  = rs.bank_id
+                WHERE o.validation_status != 'rejected'
+                  AND rs.is_enabled = TRUE
+                  AND o.currency_code = 'USD'
             )
-            SELECT
-                o.source_id,
-                b.name          AS bank_name,
-                b.code          AS bank_code,
-                dates.d         AS collection_date,
-                o.valid_from    AS effective_date,
-                o.buying_rate,
-                o.selling_rate
-            FROM dates
-            JOIN rate_observation o
-              ON o.valid_from <= dates.d
-             AND (o.valid_until IS NULL OR o.valid_until > dates.d)
-            JOIN rate_source rs ON rs.id = o.source_id
-            JOIN bank b         ON b.id  = rs.bank_id
-            WHERE o.validation_status != 'rejected'
-              AND rs.is_enabled = TRUE
-              AND o.currency_code = 'USD'
-              AND o.category = %s
-            ORDER BY dates.d DESC, o.source_id, o.buying_rate DESC NULLS LAST
+            SELECT source_id, bank_name, bank_code, collection_date, effective_date, buying_rate, selling_rate
+            FROM ranked
+            WHERE rn = 1
+            ORDER BY collection_date DESC, source_id
         """, (category,))
         return cur.fetchall(), []
