@@ -48,7 +48,7 @@ def ingest(
 def _upsert(conn, record, source_id, run_id, fetched_at, today, is_fallback, result):
     currency = normalize_currency_code(record.source_currency_code)
     category = record.category
-    valid_from = record.effective_date or today
+    valid_from = min(record.effective_date, today) if record.effective_date else today
     validation_status = _validation_status(record)
 
     current = _get_current(conn, source_id, currency, category)
