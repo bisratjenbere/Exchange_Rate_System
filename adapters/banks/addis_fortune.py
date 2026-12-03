@@ -22,7 +22,7 @@ from adapters.transport.base import FetchKind
 
 ADAPTER_KEY = "addis_fortune"
 BASE_URL = "https://exchange.addisfortune.news/bank/{slug}"
-STALENESS_DAYS = 2  # Skip rates older than 2 days
+STALENESS_DAYS = 7  # Skip rates older than 7 days
 
 # Month name to number mapping
 _MONTH_MAP = {

@@ -213,9 +213,9 @@ debug_*.py
 *.bak
 *~
 
-# Ad-hoc check/debug scripts (but keep check_migration_status.py)
-scripts/check_*.py
-!scripts/check_migration_status.py
+# Internal scripts and tools (not for deployment)
+scripts/
+tools/
 
 # Performance test artifacts
 tests/performance/

@@ -10,26 +10,23 @@ def _canonical_decimal(d) -> str | None:
     return format(Decimal(d).normalize(), "f")
 def compute_fingerprint(record: AdapterRecord, source_id: int, collection_date: date) -> str:
     """
-    Compute a content-based fingerprint for duplicate detection.
-    
-    Version 5 changes:
-    - Removed effective_date from fingerprint to prevent duplicates when banks
-      publish the same rate with different effective_date values in their feed.
-    - Example: CBE API returns multiple publications (Nov 28, 29, 30) all with
-      the same rate. These should produce the same fingerprint.
-    
-    NOTE: Both collection_date and effective_date are intentionally EXCLUDED.
-    The fingerprint should identify the rate content itself (source + currency + values),
-    not metadata about when it was published or collected.
+    Compute a fingerprint scoped to a single collection day.
+
+    collection_date is included so the same rate published on two different
+    days produces two distinct fingerprints. Cross-day deduplication (detecting
+    that a rate is unchanged from yesterday) is handled by classify_observation
+    via logical_key + find_current_by_logical_key, which returns 'changed'
+    when the logical key matches but the fingerprint differs.
+
+    Without collection_date (v4 behaviour), every bank's second daily run
+    returned accepted=0 / dupes=N because the hash matched yesterday's row.
     """
     payload = {
         "v": FINGERPRINT_VERSION,
         "source_id": source_id,
+        "collection_date": collection_date.isoformat(),
         "source_currency_code": record.source_currency_code,
         "category": record.category,
-        # collection_date intentionally EXCLUDED - same rate = same fingerprint
-        # effective_date intentionally EXCLUDED - prevents duplicate storage when
-        # banks publish same rate with multiple dates (e.g., CBE historical rates)
         "buying_rate": _canonical_decimal(record.buying_rate),
         "selling_rate": _canonical_decimal(record.selling_rate),
         "source_publication_key": record.source_publication_key,

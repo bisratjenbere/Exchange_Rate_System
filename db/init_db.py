@@ -19,6 +19,7 @@ def init_db(dsn=None):
         'db/migrations/006_recompute_fingerprints.sql',
         'db/migrations/007_add_collection_control.sql',
         'db/migrations/008_fingerprint_v4_remove_collection_date.sql',
+        'db/migrations/009_fingerprint_v5_restore_collection_date.sql',
     ]
 
     try:
