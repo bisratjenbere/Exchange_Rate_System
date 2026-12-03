@@ -47,9 +47,8 @@ class AddisFortuneFallbackPolicy:
                 af_adapter.get_source_url(), user_agent, ssl_verify=True
             )
             
-            # Create ParseContext for the adapter
             ctx = ParseContext(
-                category="cash",
+                category="transactional",  # AF adapter emits both categories regardless
                 collection_date=business_date_now(),
                 source_id=source_id
             )
