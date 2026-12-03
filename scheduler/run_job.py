@@ -128,9 +128,9 @@ def main():
 
     for r in results:
         log.info(
-            "source=%s status=%s accepted=%s flagged=%s rejected=%s dupes=%s",
+            "source=%s status=%s accepted=%s rejected=%s dupes=%s",
             r.get("source_id"), r.get("status"),
-            r.get("accepted", "-"), r.get("flagged", "-"),
+            r.get("accepted", "-"),
             r.get("rejected", "-"), r.get("duplicates", "-"),
         )
 

@@ -7,6 +7,7 @@ from pipeline.normalize import normalize_rate
 from .detector import FieldPair
 from .mapper import CategoryMapper
 
+
 class RecordEmitter:
 
     def emit_records_from_fields(
@@ -18,36 +19,25 @@ class RecordEmitter:
         currency: str,
         effective_date: Optional[date] = None,
         effective_date_basis: str = "collection_date_fallback",
-        source_record_id: Optional[str] = None,
-        source_publication_id: Optional[str] = None,
         unit_multiplier: int = 1,
         currency_name: Optional[str] = None,
         quote_currency: Optional[str] = None,
-        mapping_notes: Optional[List[str]] = None
+        **_ignored,
     ) -> List[AdapterRecord]:
         records = []
 
         for pair in field_pairs:
-            buying_raw = data.get(pair.buy_field)
+            buying_raw  = data.get(pair.buy_field)
             selling_raw = data.get(pair.sell_field)
 
-            buying_rate = self._safe_rate(buying_raw)
+            buying_rate  = self._safe_rate(buying_raw)
             selling_rate = self._safe_rate(selling_raw)
             if buying_rate is None and selling_rate is None:
                 continue
 
             category = category_mapper.map_field_pair(pair)
 
-            if source_record_id and len(field_pairs) > 1:
-                src_key = f"{source_record_id}:{category}"
-            else:
-                src_key = source_record_id
-
-            notes = (mapping_notes or []).copy()
-            notes.append(f"field_structure:{pair.buy_field}/{pair.sell_field}")
-            notes.append(f"category_detected:{category}")
-
-            record = AdapterRecord(
+            records.append(AdapterRecord(
                 source_currency_code=currency,
                 currency_name=currency_name,
                 category=category,
@@ -58,8 +48,7 @@ class RecordEmitter:
                 effective_date_basis=effective_date_basis,
                 quote_currency_code=quote_currency,
                 unit_multiplier=unit_multiplier,
-            )
-            records.append(record)
+            ))
 
         return records
 

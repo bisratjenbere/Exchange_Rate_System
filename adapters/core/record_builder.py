@@ -1,9 +1,3 @@
-"""
-RecordBuilder - ONE place to construct AdapterRecord.
-
-Centralizes effective_date logic and field mapping.
-"""
-
 from datetime import date
 from decimal import Decimal
 from typing import Optional
@@ -23,19 +17,14 @@ def build_record(
     currency_name: Optional[str] = None,
     source_rate_text: Optional[str] = None,
     per_units: int = 1,
-    mapping_notes: list = None,
+    **_ignored,  # absorb legacy kwargs like mapping_notes
 ) -> AdapterRecord:
-    """
-    Build AdapterRecord with consistent field mapping.
-    """
-    # Effective date fallback
     if effective_date is None:
         effective_date = ctx.collection_date
         effective_date_basis = "collection_date_fallback"
     elif effective_date_basis is None:
         effective_date_basis = "source_published"
-    
-    # Build record
+
     return AdapterRecord(
         source_currency_code=currency_code,
         quote_currency_code="ETB",

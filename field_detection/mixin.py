@@ -48,15 +48,11 @@ class FieldStructureMixin:
         currency: str,
         effective_date: Optional[date] = None,
         effective_date_basis: str = "collection_date_fallback",
-        source_record_id: Optional[str] = None,
-        source_publication_id: Optional[str] = None,
         unit_multiplier: int = 1,
         currency_name: Optional[str] = None,
         quote_currency: Optional[str] = None,
-        mapping_notes: Optional[List[str]] = None
     ) -> List[AdapterRecord]:
         field_pairs = self.field_detector.detect_field_pairs(data)
-
         return self.record_emitter.emit_records_from_fields(
             data,
             field_pairs,
@@ -64,10 +60,7 @@ class FieldStructureMixin:
             currency=currency,
             effective_date=effective_date,
             effective_date_basis=effective_date_basis,
-            source_record_id=source_record_id,
-            source_publication_id=source_publication_id,
             unit_multiplier=unit_multiplier,
             currency_name=currency_name,
             quote_currency=quote_currency,
-            mapping_notes=mapping_notes
         )
