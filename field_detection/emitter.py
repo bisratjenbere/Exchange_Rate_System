@@ -56,17 +56,8 @@ class RecordEmitter:
                 source_rate_text=f"{buying_raw}/{selling_raw}",
                 effective_date=effective_date,
                 effective_date_basis=effective_date_basis,
-                source_record_key=src_key,
-                source_publication_key=source_publication_id,
                 quote_currency_code=quote_currency,
                 unit_multiplier=unit_multiplier,
-                raw_excerpt={
-                    "original_id": source_record_id,
-                    "field_pair": str(pair),
-                    pair.buy_field: buying_raw,
-                    pair.sell_field: selling_raw
-                },
-                mapping_notes=notes
             )
             records.append(record)
 

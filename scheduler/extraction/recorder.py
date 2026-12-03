@@ -40,10 +40,8 @@ def _format_error_summary(errors: list, warnings: list, records_found: int) -> s
 class RecordingResult:
     status: str
     accepted: int
-    flagged: int
     rejected: int
     duplicates: int
-    candidates: int
     schema_changed: bool
     duration_ms: int
     error_code: Optional[str] = None
@@ -111,9 +109,6 @@ def record_normal_success(
     fetched_at = datetime.now(timezone.utc)
     result = ingest(conn, records, source_id, run_id, fetched_at=fetched_at, is_fallback=False)
 
-    if result.suspicious:
-        _store_raw_capture(conn, run_id, "suspicious_data", raw_content)
-
     duration_ms = int((time.monotonic() - t0) * 1000)
     run_status = _run_status(result)
 
@@ -126,7 +121,7 @@ def record_normal_success(
         http_status=http_status,
         records_found=len(records),
         records_accepted=result.accepted,
-        records_flagged=result.flagged,
+        records_flagged=0,
         records_duplicated=result.duplicates,
         duration_ms=duration_ms,
         is_fallback=False,
@@ -142,10 +137,8 @@ def record_normal_success(
     return RecordingResult(
         status=run_status,
         accepted=result.accepted,
-        flagged=result.flagged,
         rejected=result.rejected,
         duplicates=result.duplicates,
-        candidates=result.candidates,
         schema_changed=schema_changed,
         duration_ms=duration_ms,
     )
@@ -213,7 +206,7 @@ def record_stale_retained(
         run_id=run_id,
         records_found=len(records),
         records_accepted=result.accepted,
-        records_flagged=result.flagged,
+        records_flagged=0,
         records_duplicated=result.duplicates,
         duration_ms=duration_ms,
     )
@@ -226,7 +219,6 @@ def record_stale_retained(
         "source_id": source_id,
         "status": "success",
         "accepted": result.accepted,
-        "flagged": result.flagged,
         "rejected": result.rejected,
         "duplicates": result.duplicates,
     }

@@ -27,11 +27,9 @@ from trusted_view.query import (
     get_available_dates,
     get_history_by_currency,
     get_search_suggestions,
-    get_pending_review_observations,
     get_usd_matrix_data,
     MAJOR_CURRENCIES,
 )
-from db.repositories.rate_observation_repository import RateObservationRepository
 
 import infrastructure.env
 
@@ -204,7 +202,7 @@ def health():
         conn = _conn()
         with conn.cursor() as cur:
             cur.execute("SELECT 1")
-            cur.execute("SELECT COUNT(*) FROM rate_observation WHERE is_current = TRUE")
+            cur.execute("SELECT COUNT(*) FROM rate_observation WHERE valid_until IS NULL")
             current_rates = cur.fetchone()[0]
         return jsonify({"status": "ok", "current_rates": current_rates}), 200
     except Exception as exc:
@@ -304,76 +302,6 @@ def rates_for_source(source_id: int):
         abort(404)
     return _json(rows)
 
-@app.get("/review")
-def review():
-    conn = None
-    has_error = False
-    try:
-        conn = _conn()
-        pending = get_pending_review_observations(conn)
-    except Exception as exc:
-        has_error = True
-        pending = []
-    finally:
-        if conn:
-            _put(conn, error=has_error)
-    return render_template("review.html", pending=pending, now=datetime.datetime.now(datetime.timezone.utc))
-
-@app.post("/review/decide")
-def review_decide():
-    obs_ids = request.form.getlist("obs_id", type=int)
-    decision = request.form.get("decision")
-    if not obs_ids or decision not in ("approve", "dismiss"):
-        return jsonify({"error": "bad request"}), 400
-
-    conn = None
-    has_error = False
-    try:
-        conn = _conn()
-        repo = RateObservationRepository(conn)
-
-        if decision == "approve":
-            for oid in obs_ids:
-                obs = repo.get_observation_for_review(oid)
-                if not obs:
-                    continue
-
-                active = repo.get_active_observation(
-                    obs['source_id'], obs['source_currency_code'], obs['category_id']
-                )
-
-                promote = True
-                if active:
-                    active_eff = active['effective_date']
-                    cand_eff = obs['effective_date']
-                    if active_eff is not None and cand_eff is not None and cand_eff < active_eff:
-                        promote = False
-                    elif active_eff is not None and cand_eff is None:
-                        promote = False
-
-                if promote:
-                    repo.retire_current_observations(
-                        obs['source_id'], obs['source_currency_code'], obs['category_id']
-                    )
-                repo.approve_observation(oid, promote=promote)
-        else:
-            repo.dismiss_observations(obs_ids)
-
-        conn.commit()
-    except Exception as exc:
-        has_error = True
-        if conn:
-            try:
-                conn.rollback()
-            except Exception:
-                pass
-        logger.error("POST /review/decide failed: %s", exc)
-        return jsonify({"error": "internal server error"}), 500
-    finally:
-        if conn:
-            _put(conn, error=has_error)
-    return __import__('flask').redirect("/review")
-
 @app.get("/usd")
 def usd_matrix():
     category = request.args.get("category", "transactional")
@@ -383,50 +311,30 @@ def usd_matrix():
     has_error = False
     try:
         conn = _conn()
-        rate_rows, run_rows = get_usd_matrix_data(conn, category)
+        rate_rows, _ = get_usd_matrix_data(conn, category)
     except Exception as exc:
         has_error = True
         logger.error("GET /usd failed: %s", exc)
-        rate_rows, run_rows = [], []
+        rate_rows = []
     finally:
         if conn:
             _put(conn, error=has_error)
 
-    today = business_date_now()
-    all_dates = [today - datetime.timedelta(days=i) for i in range(31)]
-
-    successful_runs = set()
-    for source_id, run_date, had_success in run_rows:
-        if had_success:
-            successful_runs.add((source_id, run_date))
-
-    rates_by_source = {}
     banks_set = {}
-    for source_id, bank_name, bank_code, eff_date, buying, selling in rate_rows:
-        if eff_date is None:
+    matrix = {}
+    for source_id, bank_name, bank_code, collection_date, eff_date, buying, selling in rate_rows:
+        if collection_date is None:
             continue
         banks_set[bank_code] = bank_name
-        rates_by_source.setdefault(source_id, {})[eff_date] = {
-            "code": bank_code,
-            "buying": buying,
-            "selling": selling,
-        }
-
-    matrix = {}
-    for source_id, date_rates in rates_by_source.items():
-        prev_rate = None
-        for d in sorted(all_dates):
-            if d in date_rates:
-                prev_rate = date_rates[d]
-                matrix.setdefault(d, {})[prev_rate["code"]] = {
-                    "buying": prev_rate["buying"],
-                    "selling": prev_rate["selling"],
-                }
-            elif prev_rate and (source_id, d) in successful_runs:
-                matrix.setdefault(d, {})[prev_rate["code"]] = {
-                    "buying": prev_rate["buying"],
-                    "selling": prev_rate["selling"],
-                }
+        # Only keep the first (highest buying) row per bank per collection_date
+        # (DISTINCT ON in SQL already guarantees this, but guard here too)
+        if collection_date not in matrix:
+            matrix[collection_date] = {}
+        if bank_code not in matrix[collection_date]:
+            matrix[collection_date][bank_code] = {
+                "buying": buying,
+                "selling": selling,
+            }
 
     dates = sorted(matrix.keys(), reverse=True)
     banks = sorted(banks_set.keys())

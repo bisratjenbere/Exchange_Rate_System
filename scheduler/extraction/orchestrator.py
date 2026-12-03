@@ -109,7 +109,6 @@ def run_source_orchestrated(
                 "records_found": len(records),
                 "would_accept": result.accepted,
                 "would_reject": result.rejected,
-                "would_flag": result.flagged,
                 "would_duplicate": result.duplicates,
                 "schema_changed": schema_changed,
                 "duration_ms": duration_ms,
@@ -126,10 +125,8 @@ def run_source_orchestrated(
             "source_id": source_id,
             "status": recording_result.status,
             "accepted": recording_result.accepted,
-            "flagged": recording_result.flagged,
             "rejected": recording_result.rejected,
             "duplicates": recording_result.duplicates,
-            "candidates": recording_result.candidates,
             "schema_changed": recording_result.schema_changed,
         }
 
