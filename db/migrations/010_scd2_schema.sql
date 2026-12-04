@@ -5,7 +5,18 @@
 -- supersedes_id, change_review_status and all related complexity.
 
 -- ── 1. Rename old table (preserve data for backfill) ─────────────────────────
-ALTER TABLE rate_observation RENAME TO rate_observation_legacy;
+-- Guard: only rename if rate_observation_legacy does not already exist
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_class
+        WHERE relname = 'rate_observation_legacy'
+          AND relnamespace = 'public'::regnamespace
+    ) THEN
+        ALTER TABLE rate_observation RENAME TO rate_observation_legacy;
+    END IF;
+END;
+$$;
 
 -- Drop indexes that reference the old table name (they follow the rename,
 -- but we drop them explicitly to keep things clean before the backfill)
@@ -19,7 +30,7 @@ DROP INDEX IF EXISTS idx_obs_is_current;
 DROP INDEX IF EXISTS idx_rate_observation_current_source_curr;
 
 -- ── 2. New clean table ────────────────────────────────────────────────────────
-CREATE TABLE rate_observation (
+CREATE TABLE IF NOT EXISTS rate_observation (
     id                  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     source_id           BIGINT          NOT NULL REFERENCES rate_source(id),
     collection_run_id   BIGINT          REFERENCES collection_run(id),
@@ -40,21 +51,21 @@ CREATE TABLE rate_observation (
 );
 
 -- One open (current) row per source+currency+category
-CREATE UNIQUE INDEX uq_one_current_per_source_currency_category
+CREATE UNIQUE INDEX IF NOT EXISTS uq_one_current_per_source_currency_category
     ON rate_observation (source_id, currency_code, category)
     WHERE valid_until IS NULL;
 
 -- Fast lookup for current rates
-CREATE INDEX idx_obs_current
+CREATE INDEX IF NOT EXISTS idx_obs_current
     ON rate_observation (source_id, currency_code, category)
     WHERE valid_until IS NULL;
 
 -- Fast historical range queries
-CREATE INDEX idx_obs_valid_range
+CREATE INDEX IF NOT EXISTS idx_obs_valid_range
     ON rate_observation (source_id, currency_code, valid_from, valid_until);
 
 -- Fast run lookup
-CREATE INDEX idx_obs_run
+CREATE INDEX IF NOT EXISTS idx_obs_run
     ON rate_observation (collection_run_id);
 
 -- ── 3. Backfill from legacy table ────────────────────────────────────────────
@@ -63,12 +74,20 @@ CREATE INDEX idx_obs_run
 -- valid_from  = the effective_date of that rate
 -- valid_until = the effective_date of the next different rate (NULL for last)
 
-INSERT INTO rate_observation (
-    source_id, collection_run_id, currency_code, category,
-    buying_rate, selling_rate,
-    valid_from, valid_until,
-    is_fallback, fetched_at, validation_status
-)
+DO $$
+BEGIN
+  IF EXISTS (
+      SELECT 1 FROM pg_class
+      WHERE relname = 'rate_observation_legacy'
+        AND relnamespace = 'public'::regnamespace
+  ) AND NOT EXISTS (SELECT 1 FROM rate_observation LIMIT 1) THEN
+
+    INSERT INTO rate_observation (
+        source_id, collection_run_id, currency_code, category,
+        buying_rate, selling_rate,
+        valid_from, valid_until,
+        is_fallback, fetched_at, validation_status
+    )
 WITH ordered AS (
     -- One row per (source, currency, category, effective_date) keeping the
     -- most recently fetched version of that day's rate
@@ -149,7 +168,11 @@ SELECT
     c.is_fallback,
     c.fetched_at,
     c.validation_status
-FROM collapsed c;
+FROM collapsed c
+    ;
+  END IF;
+END;
+$$;
 
 -- ── 4. Drop change_candidate (no longer needed) ───────────────────────────────
 DROP TABLE IF EXISTS change_candidate;
