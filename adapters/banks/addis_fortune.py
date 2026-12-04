@@ -141,7 +141,7 @@ class AddisFortuneAdapter:
             applicable_date_str = row.get("applicable_date", "")
             applicable_date = self._parse_af_date(applicable_date_str)
             
-            # Check staleness
+            # Warn if stale but still emit — staleness display is handled by the trusted view
             if applicable_date:
                 days_old = (ctx.collection_date - applicable_date).days
                 if days_old > STALENESS_DAYS:
@@ -151,7 +151,6 @@ class AddisFortuneAdapter:
                         f"{currency}: rate is {days_old} days old (applicable_date: {applicable_date_str})",
                         Severity.WARNING,
                     ))
-                    continue  # Skip stale data
             
             # Emit one record per category present in the row
             eff_date   = applicable_date or ctx.collection_date
@@ -234,7 +233,7 @@ class AddisFortuneAdapter:
 
     def fetch_raw(self, source_url: str, user_agent: str, ssl_verify: bool = True):
         headers = {"User-Agent": user_agent}
-        resp = requests.get(source_url, headers=headers, timeout=15, verify=ssl_verify)
+        resp = requests.get(source_url, heaet(source_url, headers=headers, timeout=15, verify=ssl_verify)
         return resp.text, resp.status_code
 
 
