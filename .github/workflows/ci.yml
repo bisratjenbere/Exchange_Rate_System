@@ -73,6 +73,10 @@ jobs:
         mypy . --ignore-missing-imports
       continue-on-error: true
 
+    - name: Initialize test database
+      run: |
+        python -m db.init_db
+
     - name: Run tests with coverage
       run: |
         pytest tests/ \

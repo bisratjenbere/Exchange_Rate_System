@@ -59,16 +59,26 @@ INSERT INTO rate_source (id, bank_id, source_url, collection_method, adapter_key
   (33, 4, 'https://www.abaybanksc.com/', 'html', 'abay_html', NULL, 'verified', true, true, NULL, NULL, NULL),
   (37, 8, 'https://awashbank.com/wp-admin/admin-ajax.php', 'ajax_endpoint', 'awash_ajax', NULL, 'verified', true, true, NULL, NULL, NULL),
   (43, 14, 'https://gadaabank.com.et/api/v1/exchange-rates', 'api', 'gadaa_api', NULL, 'verified', true, true, NULL, NULL, NULL),
-  (49, 20, 'https://exchange.addisfortune.news/bank/oromia-international-bank-sc', 'html', 'oromia_af', NULL, 'verified', true, true, NULL, NULL, NULL),
+  (49, 20, 'https://exchange.addisfortune.news/bank/oromia-international-bank-sc', 'html', 'addis_fortune', NULL, 'verified', true, true, NULL, NULL, NULL),
   (53, 24, 'https://siketbank.com/exchange-rate', 'html', 'siket_html', NULL, 'verified', true, true, NULL, NULL, NULL),
   (54, 25, 'https://www.tsedeybank.com.et/', 'html', 'tsedey_html', NULL, 'verified', true, false, NULL, NULL, NULL),
   (57, 28, 'https://zamzambank.com/', 'html', 'zamzam_html', NULL, 'verified', true, true, NULL, NULL, NULL),
   (58, 29, 'https://zemenbank.com/wp-admin/admin-ajax.php', 'ajax_endpoint', 'zemen_ajax', NULL, 'verified', true, true, NULL, NULL, NULL),
   (59, 59, 'https://shabellebank.com/', 'html', 'shabelle_html', NULL, 'verified', true, true, NULL, NULL, NULL),
-  (60, 60, 'https://exchange.addisfortune.news/bank/anbesa-bank-1', 'html', 'anbesa_af', NULL, 'verified', true, true, NULL, NULL, NULL),
-  (62, 62, 'https://exchange.addisfortune.news/bank/hijra-bank-sc', 'html', 'hijra_af', NULL, 'verified', true, true, NULL, NULL, NULL),
-  (63, 63, 'https://exchange.addisfortune.news/bank/national-bank-of-ethiopia', 'html', 'nbe_af', NULL, 'verified', true, true, NULL, NULL, NULL),
+  (60, 60, 'https://exchange.addisfortune.news/bank/anbesa-bank-1', 'html', 'addis_fortune', NULL, 'verified', true, true, NULL, NULL, NULL),
+  (62, 62, 'https://exchange.addisfortune.news/bank/hijra-bank-sc', 'html', 'addis_fortune', NULL, 'verified', true, true, NULL, NULL, NULL),
+  (63, 63, 'https://exchange.addisfortune.news/bank/national-bank-of-ethiopia', 'html', 'addis_fortune', NULL, 'verified', true, true, NULL, NULL, NULL),
   (77, 14, 'https://gadaabank.com.et/', 'html', 'gadaa_html', NULL, 'verified', false, true, NULL, NULL, NULL),
   (83, 20, 'https://oromiabank.com/wp-admin/admin-ajax.php', 'ajax_endpoint', 'oromia_ajax', NULL, 'verified', false, true, NULL, NULL, NULL),
   (92, 29, 'https://zemenbank.com/exchange-rates/', 'html', 'zemen_html', NULL, 'verified', false, true, NULL, NULL, NULL)
-ON CONFLICT (id) DO UPDATE SET is_enabled = EXCLUDED.is_enabled, verification_status = EXCLUDED.verification_status, default_category = EXCLUDED.default_category;
+ON CONFLICT (id) DO UPDATE SET
+  is_enabled = EXCLUDED.is_enabled,
+  verification_status = EXCLUDED.verification_status,
+  default_category = EXCLUDED.default_category,
+  adapter_key = EXCLUDED.adapter_key;
+
+-- Set adapter_config slugs for the 4 addis_fortune AF sources
+UPDATE rate_source SET adapter_config = '{"slug": "oromia-international-bank-sc"}'::jsonb WHERE id = 49;
+UPDATE rate_source SET adapter_config = '{"slug": "anbesa-bank-1"}'::jsonb             WHERE id = 60;
+UPDATE rate_source SET adapter_config = '{"slug": "hijra-bank-sc"}'::jsonb             WHERE id = 62;
+UPDATE rate_source SET adapter_config = '{"slug": "national-bank-of-ethiopia"}'::jsonb WHERE id = 63;
