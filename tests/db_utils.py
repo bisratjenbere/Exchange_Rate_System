@@ -3,7 +3,10 @@ import psycopg2
 
 DB_DSN = os.environ.get(
     "TEST_DB_DSN",
-    "dbname=exchange_rates_test"
+    os.environ.get(
+        "DATABASE_URL",
+        "postgresql://test:test@localhost:5432/exchange_rate_test"
+    )
 )
 
 def get_conn():

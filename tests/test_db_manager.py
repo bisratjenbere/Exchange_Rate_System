@@ -2,6 +2,9 @@ import pytest
 import psycopg2
 from db.manager import DatabaseManager
 
+TEST_DSN = "postgresql://test:test@localhost:5432/exchange_rate_test"
+
+
 class TestDatabaseManagerInitialization:
 
     def setup_method(self):
@@ -11,7 +14,7 @@ class TestDatabaseManagerInitialization:
         DatabaseManager.close_all()
 
     def test_initialize_with_defaults(self):
-        DatabaseManager.initialize(dsn="dbname=exchange_rates_test")
+        DatabaseManager.initialize(dsn=TEST_DSN)
 
         assert DatabaseManager._initialized
         assert DatabaseManager._pool is not None
@@ -22,7 +25,7 @@ class TestDatabaseManagerInitialization:
         DatabaseManager.initialize(
             min_conn=3,
             max_conn=15,
-            dsn="dbname=exchange_rates_test",
+            dsn=TEST_DSN,
             timeout=60
         )
 
@@ -35,14 +38,14 @@ class TestDatabaseManagerInitialization:
         DatabaseManager.initialize(
             min_conn=2,
             max_conn=5,
-            dsn="dbname=exchange_rates_test"
+            dsn=TEST_DSN
         )
         pool1 = DatabaseManager._pool
 
         DatabaseManager.initialize(
             min_conn=3,
             max_conn=8,
-            dsn="dbname=exchange_rates_test"
+            dsn=TEST_DSN
         )
         pool2 = DatabaseManager._pool
 
@@ -52,15 +55,16 @@ class TestDatabaseManagerInitialization:
         with pytest.raises(ValueError, match="min_conn must be >= 1"):
             DatabaseManager.initialize(
                 min_conn=0,
-                dsn="dbname=exchange_rates_test"
+                dsn=TEST_DSN
             )
 
         with pytest.raises(ValueError, match="max_conn must be >= min_conn"):
             DatabaseManager.initialize(
                 min_conn=10,
                 max_conn=5,
-                dsn="dbname=exchange_rates_test"
+                dsn=TEST_DSN
             )
+
 
 class TestDatabaseManagerConnections:
 
@@ -69,7 +73,7 @@ class TestDatabaseManagerConnections:
         DatabaseManager.initialize(
             min_conn=1,
             max_conn=3,
-            dsn="dbname=exchange_rates_test"
+            dsn=TEST_DSN
         )
 
     def teardown_method(self):
@@ -125,7 +129,7 @@ class TestDatabaseManagerConnections:
         import os
         old_dsn = os.environ.get("DATABASE_URL")
         try:
-            os.environ["DATABASE_URL"] = "dbname=exchange_rates_test"
+            os.environ["DATABASE_URL"] = TEST_DSN
 
             with DatabaseManager.connection() as conn:
                 assert conn is not None
@@ -135,6 +139,7 @@ class TestDatabaseManagerConnections:
                 os.environ["DATABASE_URL"] = old_dsn
             else:
                 os.environ.pop("DATABASE_URL", None)
+
 
 class TestDatabaseManagerDSN:
 
@@ -156,6 +161,7 @@ class TestDatabaseManagerDSN:
 
         assert normalized == dsn
 
+
 class TestDatabaseManagerPoolStatus:
 
     def teardown_method(self):
@@ -173,7 +179,7 @@ class TestDatabaseManagerPoolStatus:
         DatabaseManager.initialize(
             min_conn=3,
             max_conn=12,
-            dsn="dbname=exchange_rates_test"
+            dsn=TEST_DSN
         )
 
         status = DatabaseManager.get_pool_status()
@@ -181,10 +187,11 @@ class TestDatabaseManagerPoolStatus:
         assert status["min_conn"] == 3
         assert status["max_conn"] == 12
 
+
 class TestDatabaseManagerCleanup:
 
     def test_close_all(self):
-        DatabaseManager.initialize(dsn="dbname=exchange_rates_test")
+        DatabaseManager.initialize(dsn=TEST_DSN)
         assert DatabaseManager._pool is not None
 
         DatabaseManager.close_all()
@@ -192,12 +199,12 @@ class TestDatabaseManagerCleanup:
         assert DatabaseManager._initialized is False
 
     def test_close_all_idempotent(self):
-        DatabaseManager.initialize(dsn="dbname=exchange_rates_test")
+        DatabaseManager.initialize(dsn=TEST_DSN)
         DatabaseManager.close_all()
         DatabaseManager.close_all()
 
     def test_reset_for_testing(self):
-        DatabaseManager.initialize(dsn="dbname=exchange_rates_test")
+        DatabaseManager.initialize(dsn=TEST_DSN)
 
         with DatabaseManager.connection() as conn:
             pass

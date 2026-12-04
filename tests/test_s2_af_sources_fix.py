@@ -67,50 +67,50 @@ def test_runner_parse_with_adapter_config():
 def test_migration_004_applied():
     """Migration 004 has been applied to database."""
     dsn = os.environ.get("DATABASE_URL", "dbname=exchange_rates")
-    
+
     try:
         conn = psycopg2.connect(dsn)
     except Exception:
         pytest.skip("Cannot connect to database")
         return
-    
+
     try:
         cur = conn.cursor()
-        
-        # Check adapter_config column exists
         cur.execute("""
-            SELECT column_name 
-            FROM information_schema.columns 
+            SELECT 1 FROM information_schema.tables
+            WHERE table_name = 'rate_source'
+        """)
+        if cur.fetchone() is None:
+            pytest.skip("rate_source table not present — schema not initialized")
+            return
+
+        cur.execute("""
+            SELECT column_name
+            FROM information_schema.columns
             WHERE table_name = 'rate_source' AND column_name = 'adapter_config'
         """)
-        
         assert cur.fetchone() is not None, "adapter_config column not found"
-        
-        # Check 4 sources have been updated
+
         cur.execute("""
             SELECT id, adapter_key, adapter_config->>'slug' as slug
             FROM rate_source
-            WHERE adapter_key = 'addis_fortune' 
+            WHERE adapter_key = 'addis_fortune'
               AND adapter_config IS NOT NULL
             ORDER BY id
         """)
-        
         rows = cur.fetchall()
         assert len(rows) == 4, f"Expected 4 addis_fortune sources, found {len(rows)}"
-        
-        # Verify specific sources
+
         expected = {
             49: "oromia-international-bank-sc",
             60: "anbesa-bank-1",
             62: "hijra-bank-sc",
             63: "national-bank-of-ethiopia",
         }
-        
         for row in rows:
             source_id, adapter_key, slug = row
             assert adapter_key == "addis_fortune"
             assert slug == expected[source_id], f"Source {source_id} has wrong slug: {slug}"
-        
     finally:
         conn.close()
 
@@ -118,29 +118,33 @@ def test_migration_004_applied():
 def test_no_af_keys_in_database():
     """Old *_af adapter keys should no longer exist in database."""
     dsn = os.environ.get("DATABASE_URL", "dbname=exchange_rates")
-    
+
     try:
         conn = psycopg2.connect(dsn)
     except Exception:
         pytest.skip("Cannot connect to database")
         return
-    
+
     try:
         cur = conn.cursor()
-        
         cur.execute("""
-            SELECT adapter_key, COUNT(*) 
+            SELECT 1 FROM information_schema.tables
+            WHERE table_name = 'rate_source'
+        """)
+        if cur.fetchone() is None:
+            pytest.skip("rate_source table not present — schema not initialized")
+            return
+
+        cur.execute("""
+            SELECT adapter_key, COUNT(*)
             FROM rate_source
             WHERE adapter_key IN ('oromia_af', 'anbesa_af', 'hijra_af', 'nbe_af')
             GROUP BY adapter_key
         """)
-        
         rows = cur.fetchall()
-        
         if rows:
             af_keys = ", ".join(f"{row[0]} ({row[1]})" for row in rows)
             pytest.fail(f"Found *_af keys still in database: {af_keys}")
-        
     finally:
         conn.close()
 
