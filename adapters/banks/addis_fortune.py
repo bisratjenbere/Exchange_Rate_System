@@ -233,7 +233,7 @@ class AddisFortuneAdapter:
 
     def fetch_raw(self, source_url: str, user_agent: str, ssl_verify: bool = True):
         headers = {"User-Agent": user_agent}
-        resp = requests.get(source_url, heaet(source_url, headers=headers, timeout=15, verify=ssl_verify)
+        resp = requests.get(source_url, headers=headers, timeout=15, verify=ssl_verify)
         return resp.text, resp.status_code
 
 
