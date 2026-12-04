@@ -14,20 +14,15 @@ def get_conn():
 
 def apply_migrations(conn):
     import glob
-    # Order: schema migrations first (001 creates tables), then seed data,
-    # then remaining migrations (004_fix_af_sources needs seeded rows).
     all_migrations = sorted(glob.glob("db/migrations/*.sql"))
     seed_files = sorted(glob.glob("db/seeds/*.sql"))
 
-    # Split migrations: run 001 first, then seed, then the rest
-    first = [f for f in all_migrations if "001_" in f]
-    rest = [f for f in all_migrations if "001_" not in f]
-
     with conn.cursor() as cur:
-        for path in first + seed_files + rest:
+        # Run all migrations first (they add columns/tables), then seed data.
+        for path in all_migrations + seed_files:
             with open(path) as f:
                 cur.execute(f.read())
-        # After seeding with explicit IDs, advance sequences so new inserts don't collide
+        # Advance sequences so new inserts don't collide with seeded explicit IDs
         cur.execute("""
             SELECT setval(pg_get_serial_sequence('bank', 'id'),
                           COALESCE((SELECT MAX(id) FROM bank), 1));
