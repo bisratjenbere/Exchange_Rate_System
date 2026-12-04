@@ -1,10 +1,15 @@
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional
 
+import psycopg2
+
 from pipeline.validate import validate
 from pipeline.normalize import normalize_currency_code
 from domain.enums import ValidationStatus
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -38,6 +43,18 @@ def ingest(
 
         try:
             _upsert(conn, record, source_id, run_id, fetched_at, today, is_fallback, result)
+        except psycopg2.Error as exc:
+            # A psycopg2 error (e.g. UniqueViolation) aborts the entire transaction.
+            # The savepoint inside _upsert rolls back only that row, so the connection
+            # stays usable.  If we somehow reach here without a savepoint rollback,
+            # roll back the whole transaction so subsequent sources can still run.
+            logger.warning("ingest psycopg2 error for %s: %s", record.source_currency_code, exc)
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            result.rejected += 1
+            result.errors.append((record.source_currency_code, str(exc)))
         except Exception as exc:
             result.rejected += 1
             result.errors.append((record.source_currency_code, str(exc)))
@@ -51,22 +68,35 @@ def _upsert(conn, record, source_id, run_id, fetched_at, today, is_fallback, res
     valid_from = min(record.effective_date, today) if record.effective_date else today
     validation_status = _validation_status(record)
 
-    current = _get_current(conn, source_id, currency, category)
+    # Use a savepoint so a constraint violation (e.g. UniqueViolation on the
+    # partial unique index) rolls back only this row and leaves the transaction open.
+    with conn.cursor() as cur:
+        cur.execute("SAVEPOINT sp_upsert")
+    try:
+        current = _get_current(conn, source_id, currency, category)
 
-    if current is None:
-        _insert(conn, source_id, run_id, currency, category,
-                record, valid_from, None, is_fallback, fetched_at, validation_status)
-        result.accepted += 1
+        if current is None:
+            _insert(conn, source_id, run_id, currency, category,
+                    record, valid_from, None, is_fallback, fetched_at, validation_status)
+            result.accepted += 1
 
-    elif _rates_differ(current, record):
-        # Close the current row and open a new one
-        _close(conn, current['id'], valid_until=valid_from)
-        _insert(conn, source_id, run_id, currency, category,
-                record, valid_from, None, is_fallback, fetched_at, validation_status)
-        result.accepted += 1
+        elif _rates_differ(current, record):
+            _close(conn, current['id'], valid_until=valid_from)
+            _insert(conn, source_id, run_id, currency, category,
+                    record, valid_from, None, is_fallback, fetched_at, validation_status)
+            result.accepted += 1
 
-    else:
-        result.duplicates += 1
+        else:
+            result.duplicates += 1
+
+        with conn.cursor() as cur:
+            cur.execute("RELEASE SAVEPOINT sp_upsert")
+
+    except psycopg2.Error:
+        with conn.cursor() as cur:
+            cur.execute("ROLLBACK TO SAVEPOINT sp_upsert")
+            cur.execute("RELEASE SAVEPOINT sp_upsert")
+        raise
 
 
 def _get_current(conn, source_id, currency_code, category):

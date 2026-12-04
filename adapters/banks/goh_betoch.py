@@ -1,6 +1,11 @@
 """
 Goh Betoch Bank — single table:
-  Currency Code | Currency Name | TxnBuy | TxnSell | [WgtBuy | WgtSell]
+  Currency Code | Currency Name | Buying | Selling | [WgtAvgBuying | WgtAvgSelling]
+
+  The site publishes one unlabeled buy/sell pair (transactional) and an optional
+  weighted-average pair.  There is no separate cash column, so we emit the same
+  buying/selling figures under both 'transactional' and 'cash' categories so the
+  dashboard Cash tab is populated.
 """
 import re
 import hashlib
@@ -46,7 +51,10 @@ class GohBetochAdapter:
                 continue
 
             rows_seen += 1
-            pairs = [("transactional", 2, 3)]
+            # Emit both transactional and cash from the same buying/selling columns.
+            # The site has no separate cash column; using the same figures for both
+            # categories ensures the dashboard Cash tab is populated.
+            pairs = [("transactional", 2, 3), ("cash", 2, 3)]
             if len(cells) >= 6:
                 pairs.append(("weighted_average", 4, 5))
 

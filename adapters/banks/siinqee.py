@@ -20,6 +20,10 @@ _BASE_ADAPTER = HtmlTableAdapter(SPEC)
 
 
 class SiinqeeAdapter:
+    """Siinqee publishes one unlabeled buy/sell table (no cash/transactional header).
+    We emit both 'cash' and 'transactional' from the same figures so both dashboard
+    tabs are populated."""
+
     key = SPEC.key
     url = SPEC.url
     fetch_kind = FetchKind.HTTP_GET
@@ -30,14 +34,18 @@ class SiinqeeAdapter:
         if not outcome.records:
             return outcome
 
-        duplicated = []
+        # The base adapter emits records with ctx.category (= 'transactional' from seed).
+        # Duplicate each record as both 'cash' and 'transactional'.
+        expanded = []
         for rec in outcome.records:
-            duplicated.append(rec)
+            cash_rec = copy(rec)
+            cash_rec.category = "cash"
             txn_rec = copy(rec)
             txn_rec.category = "transactional"
-            duplicated.append(txn_rec)
+            expanded.append(cash_rec)
+            expanded.append(txn_rec)
 
-        return replace(outcome, records=duplicated)
+        return replace(outcome, records=tuple(expanded))
 
 
 ADAPTER = SiinqeeAdapter()
