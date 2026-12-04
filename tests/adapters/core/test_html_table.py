@@ -39,7 +39,7 @@ class TestFindTableByHeaders:
         result = find_table_by_headers(soup, headers, ("currency", "buy", "sell"))
         
         assert result is not None
-        table, col_map, header_cells = result
+        table, col_map, header_cells, *_ = result
         assert col_map["currency"] == 0
         assert col_map["buy"] == 1
         assert col_map["sell"] == 2
