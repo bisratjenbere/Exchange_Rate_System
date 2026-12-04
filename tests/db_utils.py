@@ -14,7 +14,7 @@ def get_conn():
 
 def apply_migrations(conn):
     import glob
-    all_migrations = sorted(glob.glob("db/migrations/*.sql"))
+    all_migrations = sorted(f for f in glob.glob("db/migrations/*.sql") if "_rollback" not in f)
     seed_files = sorted(glob.glob("db/seeds/*.sql"))
 
     with conn.cursor() as cur:
