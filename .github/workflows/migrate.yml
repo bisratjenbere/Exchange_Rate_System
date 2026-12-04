@@ -1,7 +1,7 @@
 name: Database Migration
 
 on:
-  workflow_dispatch:  # Manual trigger only
+  workflow_dispatch: 
     inputs:
       check_only:
         description: 'Only check migration status (no changes)'
