@@ -25,47 +25,27 @@ ADD COLUMN adapter_config JSONB;
 COMMENT ON COLUMN rate_source.adapter_config IS 
 'JSON configuration for adapter behavior. Example: {"slug": "bank-name"} for addis_fortune adapter';
 
--- Step 2: Update the 4 *_af sources to use addis_fortune adapter with slug config
-UPDATE rate_source 
-SET 
-    adapter_key = 'addis_fortune',
+-- Step 2: Update the 4 *_af sources to use addis_fortune adapter with slug config.
+-- These UPDATEs are no-ops if the rows don't exist yet (fresh DB seeded after migrations);
+-- the seed handles inserting them with the correct adapter_key and adapter_config.
+UPDATE rate_source
+SET adapter_key = 'addis_fortune',
     adapter_config = jsonb_build_object('slug', 'oromia-international-bank-sc')
 WHERE id = 49 AND adapter_key = 'oromia_af';
 
-UPDATE rate_source 
-SET 
-    adapter_key = 'addis_fortune',
+UPDATE rate_source
+SET adapter_key = 'addis_fortune',
     adapter_config = jsonb_build_object('slug', 'anbesa-bank-1')
 WHERE id = 60 AND adapter_key = 'anbesa_af';
 
-UPDATE rate_source 
-SET 
-    adapter_key = 'addis_fortune',
+UPDATE rate_source
+SET adapter_key = 'addis_fortune',
     adapter_config = jsonb_build_object('slug', 'hijra-bank-sc')
 WHERE id = 62 AND adapter_key = 'hijra_af';
 
-UPDATE rate_source 
-SET 
-    adapter_key = 'addis_fortune',
+UPDATE rate_source
+SET adapter_key = 'addis_fortune',
     adapter_config = jsonb_build_object('slug', 'national-bank-of-ethiopia')
 WHERE id = 63 AND adapter_key = 'nbe_af';
-
--- Step 3: Verify changes
-DO $$
-DECLARE
-    af_count INTEGER;
-BEGIN
-    SELECT COUNT(*) INTO af_count
-    FROM rate_source
-    WHERE adapter_key = 'addis_fortune' 
-      AND adapter_config IS NOT NULL
-      AND adapter_config->>'slug' IS NOT NULL;
-    
-    IF af_count <> 4 THEN
-        RAISE EXCEPTION 'Expected 4 addis_fortune sources with slug config, found %', af_count;
-    END IF;
-    
-    RAISE NOTICE 'Migration 004: Successfully updated 4 sources to use addis_fortune adapter';
-END $$;
 
 COMMIT;
